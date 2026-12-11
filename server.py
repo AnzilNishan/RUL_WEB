@@ -231,16 +231,29 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = 8000
+    # 1. Use the cloud's PORT, fallback to 8000 for local
+    port = int(os.environ.get("PORT", 8000))
+    
+    # 2. Bind to 0.0.0.0 (allows cloud proxy to connect)
+    address = ("0.0.0.0", port)
     server = None
     while server is None:
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            server = ThreadingHTTPServer(address, Handler)
         except OSError:
-            port = port + 1                             # port busy -> try the next one
-    address = "http://127.0.0.1:" + str(port)
-    print("Web interface running at", address, "   (press Ctrl+C to stop)")
-    threading.Timer(1.0, lambda: webbrowser.open(address)).start()
+            if "PORT" in os.environ:
+                raise # Cloud assigns one port, if it fails, stop.
+            port = port + 1 # Local: port busy -> try the next one
+            address = ("0.0.0.0", port)
+
+    # 3. Only open a browser if running locally
+    if "PORT" not in os.environ:
+        local_url = f"http://127.0.0.1:{port}"
+        print(f"Web interface running at {local_url}   (press Ctrl+C to stop)")
+        threading.Timer(1.0, lambda: webbrowser.open(local_url)).start()
+    else:
+        print(f"Cloud Web interface running on port {port}")
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
