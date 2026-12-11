@@ -1,0 +1,6 @@
+{
+  "interval_coverage": 0.6491935483870968,
+  "interval_width": 38.10317884819821,
+  "rmse_vs_capped_truth": 13.30383760583123,
+  "engines_above_cap_percent": 27.016129032258064
+}

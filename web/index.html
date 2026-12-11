@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aero-Engine RUL Prediction</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--ink:#0f172a;--mut:#58627a;--line:#e2e7f0;--acc:#2563eb;--acc2:#0d9488;--warn:#d97706;--bad:#dc2626;--good:#16a34a;--hero:linear-gradient(135deg,#0f2a5f,#1d4ed8 55%,#0d9488);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0a0f1e;--card:#111a30;--ink:#e8ecf6;--mut:#9aa6c0;--line:#222d48;--acc:#6ea2ff;--acc2:#2dd4bf;--warn:#fbbf24;--bad:#f87171;--good:#4ade80;--hero:linear-gradient(135deg,#0b1d45,#1e3a8a 55%,#0f766e);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0a0f1e;--card:#111a30;--ink:#e8ecf6;--mut:#9aa6c0;--line:#222d48;--acc:#6ea2ff;--acc2:#2dd4bf;--warn:#fbbf24;--bad:#f87171;--good:#4ade80;--hero:linear-gradient(135deg,#0b1d45,#1e3a8a 55%,#0f766e);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+header{background:var(--hero);color:#fff;padding:34px 0 0}
+header h1{margin:6px 0 6px;font-size:clamp(24px,4vw,38px);line-height:1.15;letter-spacing:-.01em}
+header p{margin:0;max-width:720px;opacity:.9}
+.tag{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:600}
+.tabs{display:flex;gap:4px;margin-top:26px;overflow-x:auto}
+.tabs button{border:0;background:transparent;color:rgba(255,255,255,.75);padding:12px 20px;font:inherit;font-weight:600;cursor:pointer;border-radius:10px 10px 0 0;white-space:nowrap}
+.tabs button.on{background:var(--bg);color:var(--ink)}
+.theme{margin-left:auto;align-self:center;border:1px solid rgba(255,255,255,.35)!important;border-radius:8px!important;padding:5px 11px!important;font-size:13px!important;color:#fff!important}
+main{padding:26px 0 60px}
+.page{display:none}.page.on{display:block}
+h2{margin:0 0 4px;font-size:22px}h3{margin:0 0 8px;font-size:16px}
+.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.kpi b{display:block;font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}.kpi span{color:var(--mut);font-size:13px}
+label{font-size:13px;font-weight:600;color:var(--mut);display:block;margin-bottom:4px}
+select,input[type=file],input[type=number]{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:8px 10px;font:inherit}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+button.go{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+button.go:disabled{opacity:.5;cursor:wait}
+button.alt{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.msg{margin-top:12px;padding:10px 14px;border-radius:10px;font-size:14px}
+.msg.err{background:color-mix(in srgb,var(--bad) 12%,var(--card));border:1px solid var(--bad)}
+.msg.ok{background:color-mix(in srgb,var(--acc2) 12%,var(--card));border:1px solid var(--acc2)}
+.tw{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+tr.click{cursor:pointer}tr.click:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}tr.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+td.n{font-variant-numeric:tabular-nums}
+.pill{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;color:#fff}
+.OK{background:var(--good)}.WATCH{background:var(--warn)}.ALERT{background:var(--bad)}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--mut);font-size:11px}
+.chart .grid line{stroke:var(--line)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.play{display:flex;gap:12px;align-items:center;margin-top:10px}
+.play input[type=range]{flex:1}
+.big{font-size:17px;margin:0 0 10px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:16px}
+.figs img{width:100%;background:#fff;border-radius:10px;border:1px solid var(--line)}
+.sub2{font-size:13px;color:var(--mut)}
+.steps{counter-reset:s;display:grid;gap:12px}
+.steps .card{position:relative;padding-left:64px}
+.steps .card:before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:16px;width:32px;height:32px;border-radius:9px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700}
+.steps p{margin:0;color:var(--mut)}code{font-family:Consolas,monospace;font-size:.9em;background:color-mix(in srgb,var(--acc) 12%,transparent);padding:1px 5px;border-radius:4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 16px;border-radius:99px;font:inherit;font-weight:600;cursor:pointer}
+.chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.muted{color:var(--mut)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <span class="tag">SIH 2026 · SIH26054</span>
+  <h1>Aero-Engine Degradation &amp; Remaining Useful Life</h1>
+  <p>Upload engine sensor data and watch the model predict how many flight cycles each engine has left.</p>
+  <div class="tabs" id="tabs">
+    <button data-p="live" class="on">Live prediction</button>
+    <button data-p="results">Model results</button>
+    <button data-p="pipeline">Preprocessing &amp; training</button>
+    <button class="theme" id="theme">Theme</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+<!-- ====================== LIVE PREDICTION ====================== -->
+<section class="page on" id="live">
+  <div class="card">
+    <h3>1. Give the model a dataset</h3>
+    <div class="row">
+      <div><label>Engine type (trained model)</label><select id="fd"></select></div>
+      <div><label>Sensor data file (.txt NASA format, or .csv with column names)</label><input type="file" id="fileData" accept=".txt,.csv"></div>
+      <div><label>Optional: RUL file (true RUL at the end of each engine)</label><input type="file" id="fileRul" accept=".txt"></div>
+    </div>
+    <div style="margin:12px 0" class="sub2"><label style="display:inline;font-weight:400"><input type="checkbox" id="rtf"> my file is a <b>run-to-failure</b> file (engine runs until it breaks, so the true RUL is calculated from the data itself; if it is the NASA <i>train</i> file, the model has already seen it, so the error will look better than it really is)</label></div>
+    <button class="go" id="run">Run model on my file</button>
+    <button class="alt" id="sample">Use the NASA sample test set</button>
+    <div id="status"></div>
+  </div>
+
+  <div id="out" style="display:none">
+    <div class="grid g4" style="margin-top:16px" id="kpis"></div>
+
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card">
+        <h3>2. Fleet overview <span class="muted" style="font-weight:400">(most urgent first, click an engine)</span></h3>
+        <div class="row" style="margin-bottom:10px">
+          <div><label>ALERT when predicted RUL below</label><input type="number" id="tAlert" value="30" min="1"></div>
+          <div><label>WATCH when predicted RUL below</label><input type="number" id="tWatch" value="60" min="1"></div>
+        </div>
+        <div class="tw"><table><thead id="fleetHead"></thead><tbody id="fleet"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3 id="engTitle">3. Engine</h3>
+        <p class="big" id="engNow"></p>
+        <div id="chart"></div>
+        <div class="legend" id="legend"></div>
+        <div class="play">
+          <button class="alt" id="playBtn">▶ Replay</button>
+          <input type="range" id="slider" min="1" max="1" value="1">
+          <span class="sub2" id="sliderTxt"></span>
+        </div>
+        <p class="sub2" style="margin:8px 0 0">The replay shows what the model would have predicted at each cycle, using only the sensor readings available up to that cycle.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px" id="metricBox" style="display:none"></div>
+  </div>
+</section>
+
+<!-- ====================== RESULTS ====================== -->
+<section class="page" id="results">
+  <h2>Training results</h2>
+  <p class="sub">Measured on the official NASA test set (last recorded cycle of every test engine against the provided RUL file).</p>
+  <div class="chips" id="rsChips"></div>
+  <div id="rsBody"></div>
+</section>
+
+<!-- ====================== PIPELINE ====================== -->
+<section class="page" id="pipeline">
+  <h2>How the data is prepared and the model is trained</h2>
+  <p class="sub">The code for every step is in <code>preprocessing.py</code> and <code>train_model.py</code>.</p>
+  <div class="steps">
+    <div class="card"><h3>Remove useless sensors</h3><p>Sensors s1, s5, s6, s10, s16, s18, s19 stay flat for the whole life of the engine, so they carry no information about wear. 14 of 21 sensors are kept.</p></div>
+    <div class="card"><h3>Add the RUL label</h3><p>Training engines run until failure, so RUL = last cycle − current cycle. The model learns a capped RUL (maximum 125), because a new engine shows almost no wear and its exact remaining life cannot be seen in the sensors.</p></div>
+    <div class="card"><h3>Normalise per flight condition</h3><p>Every sensor is converted to (value − mean) / std. FD002 and FD004 have 6 different flight conditions, which change sensor values more than wear does, so the settings are grouped with KMeans into 6 groups and each group is normalised separately. The mean and std come from training engines only.</p></div>
+    <div class="card"><h3>Smooth the noise</h3><p>A moving average over the last 5 cycles of the same engine. It only looks backwards, so it also works in live monitoring.</p></div>
+    <div class="card"><h3>Sliding window features</h3><p>For each cycle the model looks at the last 30 cycles and calculates, for every sensor, the mean, standard deviation, minimum, maximum, slope (trend) and last value, plus the cycle number. That is 14 × 6 + 1 = 85 features.</p></div>
+    <div class="card"><h3>Split by engine, not by row</h3><p>80% of the training engines are used to train and 20% to validate. Rows of the same engine look almost identical, so a random row split would leak information and give an unrealistically good score.</p></div>
+    <div class="card"><h3>Compare 5 regression models</h3><p>Ridge (linear), SVR, Random Forest, XGBoost and LightGBM are trained on the same data and compared with MAE, RMSE and the NASA score on the test set.</p></div>
+    <div class="card"><h3>Final model: LightGBM</h3><p>LightGBM is retrained on all training engines and used by this web interface. Two more LightGBM models predict the 10th and 90th percentile, which gives the likely range shown around the prediction.</p></div>
+  </div>
+
+  <h2 style="margin-top:30px">Before and after normalisation</h2>
+  <p class="sub">Run a dataset in the “Live prediction” tab first, then pick an engine and a sensor.</p>
+  <div class="card">
+    <div class="row"><div><label>Engine</label><select id="pUnit"></select></div><div><label>Sensor</label><select id="pSensor"></select></div></div>
+    <div class="grid g2" style="margin-top:14px"><div><h3>Raw values</h3><div id="rawChart"></div></div><div><h3>After normalising and smoothing</h3><div id="normChart"></div></div></div>
+    <p class="sub2" id="pNote"></p>
+  </div>
+</section>
+</main>
+
+<script>
+// ------------------------------------------------------------------
+// small helpers
+// ------------------------------------------------------------------
+function $(id) { return document.getElementById(id); }
+function fmt(v, d) { return (+v).toFixed(d === undefined ? 1 : d); }
+
+var state = { data: null, engine: null, timer: null };
+
+// tabs
+$("tabs").onclick = function (e) {
+  var p = e.target.dataset.p;
+  if (!p) return;
+  document.querySelectorAll(".tabs button[data-p]").forEach(function (b) { b.classList.toggle("on", b.dataset.p === p); });
+  document.querySelectorAll(".page").forEach(function (s) { s.classList.toggle("on", s.id === p); });
+};
+$("theme").onclick = function () {
+  var r = document.documentElement;
+  r.dataset.theme = getComputedStyle(r).colorScheme === "dark" ? "light" : "dark";
+};
+
+// ------------------------------------------------------------------
+// a simple SVG line chart (no libraries needed, works offline)
+// options: x[], series[{y[], color, dash, width}], band{lo[], hi[]}, hline, cursor
+// ------------------------------------------------------------------
+function drawChart(target, o) {
+  var W = 560, H = 300, L = 46, R = 12, T = 12, B = 34;
+  var xs = o.x, xmin = xs[0], xmax = xs[xs.length - 1] || 1;
+  if (xmax === xmin) xmax = xmin + 1;
+  var all = [];
+  o.series.forEach(function (s) { s.y.forEach(function (v) { if (v !== null) all.push(v); }); });
+  if (o.band) { o.band.hi.forEach(function (v) { all.push(v); }); o.band.lo.forEach(function (v) { all.push(v); }); }
+  var ymin = o.ymin !== undefined ? o.ymin : Math.min.apply(null, all);
+  var ymax = o.ymax !== undefined ? o.ymax : Math.max.apply(null, all);
+  if (ymax === ymin) ymax = ymin + 1;
+  var pad = o.ymin === undefined ? (ymax - ymin) * 0.05 : 0;
+  ymin -= pad; ymax += pad;
+  function sx(v) { return L + (v - xmin) / (xmax - xmin) * (W - L - R); }
+  function sy(v) { return T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B); }
+  var s = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">';
+  for (var i = 0; i <= 4; i++) {
+    var yv = ymin + (ymax - ymin) * i / 4, yy = sy(yv);
+    s += '<g class="grid"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/></g><text x="' + (L - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + fmt(yv, ymax - ymin < 5 ? 2 : 0) + '</text>';
+  }
+  for (var j = 0; j <= 5; j++) {
+    var xv = xmin + (xmax - xmin) * j / 5;
+    s += '<text x="' + sx(xv) + '" y="' + (H - 12) + '" text-anchor="middle">' + Math.round(xv) + '</text>';
+  }
+  s += '<text x="' + (W / 2) + '" y="' + (H - 0) + '" text-anchor="middle">' + (o.xlabel || "") + '</text>';
+  if (o.band && o.band.lo.length > 1) {
+    var pts = [];
+    for (var a = 0; a < o.band.hi.length; a++) pts.push(sx(xs[a]) + "," + sy(o.band.hi[a]));
+    for (var b = o.band.lo.length - 1; b >= 0; b--) pts.push(sx(xs[b]) + "," + sy(o.band.lo[b]));
+    s += '<polygon points="' + pts.join(" ") + '" fill="var(--acc)" opacity=".16"/>';
+  }
+  if (o.hline !== undefined) {
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sy(o.hline) + '" y2="' + sy(o.hline) + '" stroke="var(--bad)" stroke-dasharray="3 4"/>';
+  }
+  o.series.forEach(function (ser) {
+    var d = "";
+    ser.y.forEach(function (v, k) { if (v !== null) d += (d ? "L" : "M") + sx(xs[k]).toFixed(1) + " " + sy(v).toFixed(1); });
+    s += '<path d="' + d + '" fill="none" stroke="' + ser.color + '" stroke-width="' + (ser.width || 2) + '"' + (ser.dash ? ' stroke-dasharray="' + ser.dash + '"' : "") + '/>';
+  });
+  if (o.cursor !== undefined) {
+    s += '<line x1="' + sx(o.cursor) + '" x2="' + sx(o.cursor) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--mut)" stroke-dasharray="2 3"/>';
+  }
+  target.innerHTML = s + "</svg>";
+}
+
+// ------------------------------------------------------------------
+// LIVE PREDICTION
+// ------------------------------------------------------------------
+function readFile(input) {
+  return new Promise(function (resolve) {
+    if (!input.files.length) { resolve(""); return; }
+    var r = new FileReader();
+    r.onload = function () { resolve(r.result); };
+    r.readAsText(input.files[0]);
+  });
+}
+
+function showStatus(text, kind) {
+  $("status").innerHTML = text ? '<div class="msg ' + kind + '">' + text + '</div>' : "";
+}
+
+async function runModel(useSample) {
+  var body = { fd: +$("fd").value };
+  if (useSample) {
+    body.sample = true;
+  } else {
+    body.data = await readFile($("fileData"));
+    if (!body.data) { showStatus("Please choose a sensor data file first, or use the NASA sample.", "err"); return; }
+    body.rul = await readFile($("fileRul"));
+    body.run_to_failure = $("rtf").checked;
+  }
+  $("run").disabled = $("sample").disabled = true;
+  showStatus("Preprocessing and predicting… (large files can take up to a minute)", "ok");
+  try {
+    var res = await fetch("/api/predict", { method: "POST", body: JSON.stringify(body) });
+    var data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    state.data = data;
+    showStatus("Done: " + data.n_engines + " engines, " + data.n_rows.toLocaleString() + " rows processed with the FD00" + data.fd + " model.", "ok");
+    showResults();
+  } catch (e) {
+    showStatus("Error: " + e.message, "err");
+  }
+  $("run").disabled = $("sample").disabled = false;
+}
+$("run").onclick = function () { runModel(false); };
+$("sample").onclick = function () { runModel(true); };
+
+function statusOf(rul) {
+  if (rul < +$("tAlert").value) return "ALERT";
+  if (rul < +$("tWatch").value) return "WATCH";
+  return "OK";
+}
+
+function showResults() {
+  var d = state.data;
+  $("out").style.display = "block";
+  var hasTruth = !!d.engines[0].true;
+  var last = d.engines.map(function (e) { var i = e.cycle.length - 1; return { unit: e.unit, cycles: e.cycle[i], pred: e.pred[i], low: e.low[i], high: e.high[i], truth: hasTruth ? e.true[i] : null }; });
+  last.sort(function (a, b) { return a.pred - b.pred; });
+  state.last = last;
+  drawKpis();
+  $("fleetHead").innerHTML = "<tr><th>Engine</th><th>Cycles</th><th>Predicted RUL</th><th>Likely range</th><th>Status</th>" + (hasTruth ? "<th>True RUL</th>" : "") + "</tr>";
+  drawFleet();
+  selectEngine(last[0].unit);
+
+  var m = d.metrics;
+  var box = $("metricBox");
+  if (m) {
+    box.style.display = "block";
+    box.innerHTML = '<h3>Model error on this dataset</h3><div class="grid g4"><div class="kpi"><b>' + fmt(m.MAE) + '</b><span>MAE (cycles)</span></div><div class="kpi"><b>' + fmt(m.RMSE) + '</b><span>RMSE (cycles)</span></div><div class="kpi"><b>' + Math.round(m.NASA_score).toLocaleString() + '</b><span>NASA score (lower is better)</span></div><div class="kpi"><b>' + m.n + '</b><span>predictions compared</span></div></div><p class="sub2" style="margin:10px 0 0">' + m.how + '</p>';
+  } else {
+    box.style.display = "block";
+    box.innerHTML = '<p class="sub2" style="margin:0">No true RUL was supplied, so no error can be calculated. Add the RUL file, or tick “run-to-failure”, to see MAE and RMSE.</p>';
+  }
+  fillPrepControls();
+}
+
+function drawKpis() {
+  var d = state.data, counts = { ALERT: 0, WATCH: 0, OK: 0 };
+  state.last.forEach(function (e) { counts[statusOf(e.pred)]++; });
+  $("kpis").innerHTML =
+    '<div class="card kpi"><b>' + d.n_engines + '</b><span>engines</span></div>' +
+    '<div class="card kpi"><b style="color:var(--bad)">' + counts.ALERT + '</b><span>ALERT (service now)</span></div>' +
+    '<div class="card kpi"><b style="color:var(--warn)">' + counts.WATCH + '</b><span>WATCH (plan service)</span></div>' +
+    '<div class="card kpi"><b style="color:var(--good)">' + counts.OK + '</b><span>OK</span></div>';
+}
+
+function drawFleet() {
+  var hasTruth = state.last[0].truth !== null;
+  $("fleet").innerHTML = state.last.map(function (e) {
+    var st = statusOf(e.pred);
+    return '<tr class="click' + (state.engine && state.engine.unit === e.unit ? " sel" : "") + '" data-u="' + e.unit + '"><td>' + e.unit + '</td><td class="n">' + e.cycles + '</td><td class="n"><b>' + fmt(e.pred, 0) + '</b></td><td class="n">' + fmt(e.low, 0) + ' – ' + fmt(e.high, 0) + '</td><td><span class="pill ' + st + '">' + st + '</span></td>' + (hasTruth ? '<td class="n">' + fmt(e.truth, 0) + '</td>' : "") + '</tr>';
+  }).join("");
+}
+$("fleet").onclick = function (e) {
+  var tr = e.target.closest("tr");
+  if (tr) selectEngine(+tr.dataset.u);
+};
+$("tAlert").onchange = $("tWatch").onchange = function () { drawKpis(); drawFleet(); drawEngine(); };
+
+function selectEngine(unit) {
+  stopPlay();
+  state.engine = state.data.engines.filter(function (e) { return e.unit === unit; })[0];
+  $("slider").max = state.engine.cycle.length;
+  $("slider").value = state.engine.cycle.length;
+  $("engTitle").textContent = "3. Engine " + unit;
+  drawFleet();
+  drawEngine();
+}
+
+function drawEngine() {
+  var e = state.engine;
+  if (!e) return;
+  var n = +$("slider").value;           // show cycles 1..n
+  var hasTruth = !!e.true;
+  var cap = state.data.cap;
+  var series = [{ y: e.pred.slice(0, n), color: "var(--acc)", width: 2.5 }];
+  var truth = hasTruth ? e.true.map(function (v) { return Math.min(v, cap); }) : null;
+  var legend = '<span><i style="background:var(--acc)"></i>predicted RUL</span><span><i style="background:var(--acc);opacity:.3"></i>likely range</span>';
+  if (hasTruth) {
+    series.unshift({ y: truth, color: "var(--mut)", dash: "5 4", width: 1.6 });
+    legend += '<span><i style="background:var(--mut)"></i>actual RUL (capped at ' + cap + ')</span>';
+  }
+  legend += '<span><i style="background:var(--bad)"></i>alert level</span>';
+  drawChart($("chart"), { x: e.cycle, series: series, ymin: 0, ymax: cap + 5, xlabel: "cycle", hline: +$("tAlert").value,
+    band: { lo: e.low.slice(0, n), hi: e.high.slice(0, n) }, cursor: e.cycle[n - 1] });
+  $("legend").innerHTML = legend;
+  var i = n - 1, st = statusOf(e.pred[i]);
+  $("engNow").innerHTML = 'At cycle <b>' + e.cycle[i] + '</b>: predicted RUL <b>' + fmt(e.pred[i], 0) + '</b> cycles (likely ' + fmt(e.low[i], 0) + '–' + fmt(e.high[i], 0) + ') <span class="pill ' + st + '">' + st + '</span>' + (hasTruth ? ' · actual ' + fmt(Math.min(e.true[i], cap), 0) : "");
+  $("sliderTxt").textContent = "cycle " + e.cycle[i] + " / " + e.cycle[e.cycle.length - 1];
+}
+$("slider").oninput = function () { stopPlay(); drawEngine(); };
+
+function stopPlay() { if (state.timer) { clearInterval(state.timer); state.timer = null; } $("playBtn").textContent = "▶ Replay"; }
+$("playBtn").onclick = function () {
+  if (state.timer) { stopPlay(); return; }
+  var s = $("slider");
+  if (+s.value >= +s.max) s.value = 1;
+  $("playBtn").textContent = "❚❚ Pause";
+  var step = Math.max(1, Math.round(+s.max / 120));
+  state.timer = setInterval(function () {
+    s.value = Math.min(+s.max, +s.value + step);
+    drawEngine();
+    if (+s.value >= +s.max) stopPlay();
+  }, 50);
+};
+
+// ------------------------------------------------------------------
+// PREPROCESSING TAB (raw vs normalised sensor of the last uploaded dataset)
+// ------------------------------------------------------------------
+function fillPrepControls() {
+  $("pUnit").innerHTML = state.data.engines.map(function (e) { return '<option>' + e.unit + '</option>'; }).join("");
+  if (!$("pSensor").options.length) {
+    ["s2", "s3", "s4", "s7", "s8", "s9", "s11", "s12", "s13", "s14", "s15", "s17", "s20", "s21"].forEach(function (s) { $("pSensor").add(new Option(s)); });
+    $("pSensor").value = "s11";
+  }
+  loadPrep();
+}
+async function loadPrep() {
+  if (!state.data) return;
+  var res = await fetch("/api/prep?session=" + state.data.session + "&unit=" + $("pUnit").value);
+  var d = await res.json();
+  var s = $("pSensor").value;
+  drawChart($("rawChart"), { x: d.cycle, series: [{ y: d.raw[s], color: "var(--mut)" }], xlabel: "cycle" });
+  drawChart($("normChart"), { x: d.cycle, series: [{ y: d.normalised[s], color: "var(--acc2)" }], xlabel: "cycle" });
+  $("pNote").textContent = "Sensor " + s + " of engine " + $("pUnit").value + ". The raw values contain noise (and, for FD002/FD004, jumps caused by the changing flight condition); after normalising and smoothing the slow wear trend is easier to see. This engine type uses " + d.conditions + " flight condition(s).";
+}
+$("pUnit").onchange = $("pSensor").onchange = loadPrep;
+
+// ------------------------------------------------------------------
+// RESULTS TAB
+// ------------------------------------------------------------------
+var allResults = {};
+function table(head, rows) {
+  return '<div class="tw" style="max-height:none"><table><thead><tr>' + head.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return '<td class="' + (i ? "n" : "") + '">' + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+}
+function showSubset(name) {
+  document.querySelectorAll("#rsChips button").forEach(function (b) { b.classList.toggle("on", b.textContent === name); });
+  var r = allResults[name], ex = r.extra || {}, f = r.final || {};
+  var html = "";
+  if (f.RMSE !== undefined) {
+    html += '<div class="grid g4"><div class="card kpi"><b>' + fmt(f.MAE) + '</b><span>Final model MAE (cycles)</span></div><div class="card kpi"><b>' + fmt(f.RMSE) + '</b><span>Final model RMSE (cycles)</span></div><div class="card kpi"><b>' + Math.round(f.NASA_score).toLocaleString() + '</b><span>NASA score</span></div><div class="card kpi"><b>' + (ex.interval_coverage !== undefined ? Math.round(ex.interval_coverage * 100) + "%" : "–") + '</b><span>of true RUL values inside the likely range</span></div></div>';
+  }
+  html += '<h3 style="margin-top:22px">Model comparison</h3>' + table(["Model", "Validation RMSE", "Test MAE", "Test RMSE", "NASA score"],
+    r.models.map(function (m) { return [m.model, fmt(m.val_RMSE), fmt(m.MAE), fmt(m.RMSE), Math.round(m.NASA_score).toLocaleString()]; }));
+  html += '<p class="sub2">Final model = LightGBM retrained on all training engines. Choosing it by validation RMSE (not test RMSE) keeps the test set untouched.</p>';
+  if (ex.engines_above_cap_percent !== undefined) {
+    html += '<p class="sub2">' + fmt(ex.engines_above_cap_percent, 0) + '% of test engines have a true RUL above the cap of 125 cycles, which the model cannot predict by design. Against the capped truth the final RMSE is ' + fmt(ex.rmse_vs_capped_truth) + '.</p>';
+  }
+  html += '<div class="grid g2" style="margin-top:18px"><div><h3>Error by distance to failure</h3>' + table(["True RUL", "Engines", "MAE", "Bias (pred − true)", "Predicted late"],
+    r.by_range.map(function (b) { return [b.true_RUL_range, b.engines, fmt(b.MAE), (b.bias > 0 ? "+" : "") + fmt(b.bias), Math.round(b.late_percent) + "%"]; })) + '</div>';
+  html += '<div><h3>Early-failure analysis</h3>' + table(["Group", "Engines", "Avg life", "MAE", "RMSE", "Predicted late"],
+    r.early.map(function (g) { return [g.group, g.engines, fmt(g.avg_total_life, 0), fmt(g.MAE), fmt(g.RMSE), Math.round(g.late_percent) + "%"]; })) +
+    '<p class="sub2">“Early failing” = the 25% of test engines with the shortest total life. “Predicted late” means the model predicted more life than the engine really had, which is the dangerous direction.</p></div></div>';
+  html += '<div class="figs">' + r.figures.map(function (x) { return '<img src="/figures/' + x + '" alt="' + x + '"' + (x.indexOf("degradation") > -1 ? ' style="grid-column:1/-1"' : "") + '>'; }).join("") + "</div>";
+  $("rsBody").innerHTML = html;
+}
+async function loadResults() {
+  var res = await fetch("/api/results");
+  allResults = await res.json();
+  var names = Object.keys(allResults);
+  $("rsChips").innerHTML = names.map(function (n) { return "<button>" + n + "</button>"; }).join("");
+  $("rsChips").onclick = function (e) { if (e.target.tagName === "BUTTON") showSubset(e.target.textContent); };
+  if (names.length) showSubset(names[0]); else $("rsBody").textContent = "No results yet. Run: python train_model.py 1";
+}
+
+// start
+fetch("/api/info").then(function (r) { return r.json(); }).then(function (info) {
+  $("fd").innerHTML = info.models.map(function (m) { return '<option value="' + m.slice(-1) + '">' + m + '</option>'; }).join("");
+});
+loadResults();
+</script>
+</body>
+</html>
